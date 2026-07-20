@@ -131,6 +131,10 @@
     Chart.defaults.color = dark ? "#8fa098" : "#5f7268";
     Chart.defaults.borderColor = dark ? "rgba(232,240,235,0.08)" : "rgba(15,31,23,0.06)";
     Chart.defaults.font.family = "'DM Sans', system-ui, sans-serif";
+    if (window.ChartDataLabels && !chartDefaults._registered) {
+      Chart.register(ChartDataLabels);
+      chartDefaults._registered = true;
+    }
   }
 
   function getFilteredData() {
@@ -432,7 +436,75 @@
     );
   }
 
+  function formatShortMoney(v) {
+    if (!Number.isFinite(v)) return "";
+    if (Math.abs(v) >= 1000000) return `R$ ${(v / 1000000).toFixed(1)}M`;
+    if (Math.abs(v) >= 1000) return `R$ ${(v / 1000).toFixed(1)}k`;
+    return money.format(v);
+  }
+
+  function labelColor() {
+    return isDark() ? "#e8f0eb" : "#15231c";
+  }
+
+  function barDataLabels(orientation = "vertical") {
+    const isVertical = orientation === "vertical";
+    return {
+      display: true,
+      anchor: "end",
+      align: isVertical ? "top" : "right",
+      offset: 2,
+      clamp: true,
+      clip: false,
+      color: labelColor,
+      font: {
+        weight: "700",
+        size: 10,
+        family: "'DM Sans', sans-serif",
+      },
+      formatter: (value) => formatShortMoney(value),
+    };
+  }
+
+  function donutDataLabels(values) {
+    const sum = values.reduce((a, b) => a + b, 0) || 1;
+    return {
+      display: true,
+      color: "#fff",
+      textAlign: "center",
+      textStrokeColor: "rgba(0,0,0,0.35)",
+      textStrokeWidth: 3,
+      font: {
+        weight: "700",
+        size: 10,
+        family: "'DM Sans', sans-serif",
+      },
+      formatter: (value) => {
+        const pct = (value / sum) * 100;
+        if (pct < 5) return "";
+        return `${formatShortMoney(value)}\n${pct.toFixed(0)}%`;
+      },
+    };
+  }
+
   function commonOptions(extra = {}) {
+    const basePlugins = {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: isDark() ? "#0b1210" : "#15231c",
+        titleFont: { family: "'Outfit', sans-serif", weight: "600" },
+        bodyFont: { family: "'DM Sans', sans-serif" },
+        padding: 12,
+        cornerRadius: 10,
+        callbacks: {
+          label: (ctx) => ` ${money.format(ctx.parsed.y ?? ctx.parsed.x ?? ctx.parsed)}`,
+        },
+      },
+      datalabels: { display: false },
+    };
+
+    const { plugins: extraPlugins = {}, ...rest } = extra;
+
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -441,19 +513,26 @@
         easing: "easeOutQuart",
       },
       plugins: {
-        legend: { display: false },
+        ...basePlugins,
+        ...extraPlugins,
+        legend: {
+          ...basePlugins.legend,
+          ...(extraPlugins.legend || {}),
+        },
         tooltip: {
-          backgroundColor: isDark() ? "#0b1210" : "#15231c",
-          titleFont: { family: "'Outfit', sans-serif", weight: "600" },
-          bodyFont: { family: "'DM Sans', sans-serif" },
-          padding: 12,
-          cornerRadius: 10,
+          ...basePlugins.tooltip,
+          ...(extraPlugins.tooltip || {}),
           callbacks: {
-            label: (ctx) => ` ${money.format(ctx.parsed.y ?? ctx.parsed)}`,
+            ...basePlugins.tooltip.callbacks,
+            ...((extraPlugins.tooltip && extraPlugins.tooltip.callbacks) || {}),
           },
         },
+        datalabels: {
+          ...basePlugins.datalabels,
+          ...(extraPlugins.datalabels || {}),
+        },
       },
-      ...extra,
+      ...rest,
     };
   }
 
@@ -491,6 +570,10 @@
         ],
       },
       options: commonOptions({
+        layout: { padding: { top: 22 } },
+        plugins: {
+          datalabels: barDataLabels("vertical"),
+        },
         scales: {
           x: {
             grid: { display: false },
@@ -498,6 +581,7 @@
           },
           y: {
             beginAtZero: true,
+            grace: "8%",
             grid: { color: isDark() ? "rgba(232,240,235,0.06)" : "rgba(15,31,23,0.06)" },
             ticks: {
               callback: (v) =>
@@ -540,7 +624,7 @@
         ],
       },
       options: commonOptions({
-        cutout: "62%",
+        cutout: "58%",
         plugins: {
           legend: {
             display: true,
@@ -562,6 +646,7 @@
               },
             },
           },
+          datalabels: donutDataLabels(values),
         },
         onClick: (_evt, elements) => {
           if (!elements.length) return;
@@ -600,6 +685,7 @@
       },
       options: commonOptions({
         indexAxis: "y",
+        layout: { padding: { right: 48 } },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -608,10 +694,12 @@
               label: (ctx) => ` ${money.format(ctx.parsed.x)}`,
             },
           },
+          datalabels: barDataLabels("horizontal"),
         },
         scales: {
           x: {
             beginAtZero: true,
+            grace: "12%",
             grid: { color: isDark() ? "rgba(232,240,235,0.06)" : "rgba(15,31,23,0.06)" },
             ticks: {
               callback: (v) =>
@@ -664,6 +752,10 @@
         ],
       },
       options: commonOptions({
+        layout: { padding: { top: 22 } },
+        plugins: {
+          datalabels: barDataLabels("vertical"),
+        },
         scales: {
           x: {
             grid: { display: false },
@@ -678,6 +770,7 @@
           },
           y: {
             beginAtZero: true,
+            grace: "8%",
             grid: { color: isDark() ? "rgba(232,240,235,0.06)" : "rgba(15,31,23,0.06)" },
             ticks: {
               callback: (v) =>
