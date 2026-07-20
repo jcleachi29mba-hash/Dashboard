@@ -93,7 +93,7 @@
           <div>
             <p class="eyebrow" id="pageEyebrow">Visão geral</p>
             <h1 id="pageTitle">Dashboard de Vendas</h1>
-            <p class="page-desc" id="pageDesc">Importe o CSV e explore com cross-filter no estilo Power BI.</p>
+            <p class="page-desc" id="pageDesc">Use as segmentações para filtrar e clique nos gráficos para destacar.</p>
           </div>
           <div class="filter-bar" id="filterBar">
             <span class="filter-label"><i data-lucide="filter"></i> Filtros ativos</span>
@@ -103,6 +103,40 @@
             </button>
           </div>
         </div>
+
+        <!-- Segmentações -->
+        <section class="slicer-grid view-block" data-views="overview,categories,people" id="slicerGrid">
+          <article class="slicer-panel">
+            <div class="slicer-head">
+              <div>
+                <h2>Categoria</h2>
+                <p>Segmentação múltipla</p>
+              </div>
+              <span class="slicer-count" id="slicerCategoriaCount">Todas</span>
+            </div>
+            <div class="slicer-actions">
+              <button type="button" data-slicer-action="all" data-slicer-key="categorias">Todas</button>
+              <button type="button" data-slicer-action="clear" data-slicer-key="categorias">Limpar</button>
+            </div>
+            <div class="slicer-list" id="slicerCategoria"></div>
+          </article>
+
+          <article class="slicer-panel">
+            <div class="slicer-head">
+              <div>
+                <h2>Nome</h2>
+                <p>Segmentação múltipla</p>
+              </div>
+              <span class="slicer-count" id="slicerNomeCount">Todos</span>
+            </div>
+            <div class="slicer-actions">
+              <button type="button" data-slicer-action="all" data-slicer-key="nomes">Todos</button>
+              <button type="button" data-slicer-action="clear" data-slicer-key="nomes">Limpar</button>
+            </div>
+            <input class="slicer-search" id="slicerNomeSearch" type="search" placeholder="Buscar nome..." autocomplete="off" />
+            <div class="slicer-list slicer-list-tall" id="slicerNome"></div>
+          </article>
+        </section>
 
         <!-- KPI Cards -->
         <section class="kpi-grid view-block" data-views="overview,categories,people" id="kpiGrid">
@@ -162,9 +196,9 @@
             <div class="panel-head">
               <div>
                 <h2>Total por Categoria</h2>
-                <p>Clique em uma barra para filtrar o dashboard</p>
+                <p>Clique para destacar (sem filtrar)</p>
               </div>
-              <span class="panel-badge"><i data-lucide="mouse-pointer-click"></i> Cross-filter</span>
+              <span class="panel-badge"><i data-lucide="sparkles"></i> Destaque</span>
             </div>
             <div class="chart-wrap">
               <canvas id="chartCategory"></canvas>
@@ -187,7 +221,7 @@
             <div class="panel-head">
               <div>
                 <h2>Top 10 por Nome</h2>
-                <p>Clique em um nome para isolar os registros</p>
+                <p>Clique para destacar o nome nos gráficos</p>
               </div>
             </div>
             <div class="chart-wrap chart-wrap-tall">
@@ -199,7 +233,7 @@
             <div class="panel-head">
               <div>
                 <h2>Total por Produto</h2>
-                <p>Clique em um produto para filtrar</p>
+                <p>Clique para destacar o produto</p>
               </div>
             </div>
             <div class="chart-wrap">
@@ -212,7 +246,7 @@
             <div class="panel-head">
               <div>
                 <h2>Ranking de Categorias</h2>
-                <p>Clique para filtrar pelo segmento</p>
+                <p>Clique para destacar o segmento</p>
               </div>
             </div>
             <div class="rank-list" id="categoryRankList"></div>

@@ -7,10 +7,13 @@
     raw: [],
     section: "overview",
     filters: {
-      categoria: null,
-      nome: null,
-      produto: null,
+      categorias: [],
+      nomes: [],
       search: "",
+    },
+    highlight: {
+      key: null,
+      value: null,
     },
     charts: {
       category: null,
@@ -18,23 +21,24 @@
       names: null,
       product: null,
     },
+    slicerNomeQuery: "",
   };
 
   const SECTIONS = {
     overview: {
       eyebrow: "Visão geral",
       title: "Dashboard de Vendas",
-      desc: "Importe o CSV e explore com cross-filter no estilo Power BI.",
+      desc: "Use as segmentações para filtrar e clique nos gráficos para destacar.",
     },
     categories: {
       eyebrow: "Análise",
       title: "Categorias",
-      desc: "Compare o desempenho de cada categoria e filtre com um clique.",
+      desc: "Compare categorias e destaque segmentos sem ocultar o restante.",
     },
     people: {
       eyebrow: "Análise",
       title: "Nomes",
-      desc: "Veja o ranking de nomes e isole registros individualmente.",
+      desc: "Veja o ranking de nomes e destaque performers nos gráficos.",
     },
     insights: {
       eyebrow: "Inteligência",
@@ -50,6 +54,11 @@
     searchInput: document.getElementById("searchInput"),
     clearFilters: document.getElementById("clearFilters"),
     filterChips: document.getElementById("filterChips"),
+    slicerCategoria: document.getElementById("slicerCategoria"),
+    slicerNome: document.getElementById("slicerNome"),
+    slicerNomeSearch: document.getElementById("slicerNomeSearch"),
+    slicerCategoriaCount: document.getElementById("slicerCategoriaCount"),
+    slicerNomeCount: document.getElementById("slicerNomeCount"),
     emptyState: document.getElementById("emptyState"),
     tableBody: document.getElementById("tableBody"),
     rowCount: document.getElementById("rowCount"),
@@ -138,19 +147,92 @@
   }
 
   function getFilteredData() {
-    const { categoria, nome, produto, search } = state.filters;
+    const { categorias, nomes, search } = state.filters;
     const q = search.trim().toLowerCase();
 
     return state.raw.filter((row) => {
-      if (categoria && row.categoria !== categoria) return false;
-      if (nome && row.nome !== nome) return false;
-      if (produto && row.produto !== produto) return false;
+      if (categorias.length && !categorias.includes(row.categoria)) return false;
+      if (nomes.length && !nomes.includes(row.nome)) return false;
       if (q) {
         const hay = `${row.nome} ${row.categoria} ${row.produto}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+  }
+
+  function uniqueSorted(key) {
+    return [...new Set(state.raw.map((r) => r[key]).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "pt-BR")
+    );
+  }
+
+  function hasHighlight() {
+    return Boolean(state.highlight.key && state.highlight.value);
+  }
+
+  function isRelatedToHighlight(dimension, label, rows) {
+    const { key, value } = state.highlight;
+    if (!key || !value) return true;
+    if (key === dimension) return label === value;
+    return rows.some((r) => r[key] === value && r[dimension] === label);
+  }
+
+  function dimFill() {
+    return isDark() ? "rgba(148, 163, 184, 0.18)" : "rgba(100, 116, 139, 0.2)";
+  }
+
+  function colorsFor(labels, dimension, rows, colorAt) {
+    const dim = dimFill();
+    const active = hasHighlight();
+    return labels.map((label, i) => {
+      if (!active) return colorAt(label, i);
+      return isRelatedToHighlight(dimension, label, rows) ? colorAt(label, i) : dim;
+    });
+  }
+
+  function bordersFor(labels, dimension, rows) {
+    if (!hasHighlight()) {
+      return { borderWidth: 0, borderColor: "transparent" };
+    }
+    return {
+      borderWidth: labels.map((label) =>
+        isRelatedToHighlight(dimension, label, rows) ? 2 : 0
+      ),
+      borderColor: labels.map((label) =>
+        isRelatedToHighlight(dimension, label, rows) ? "#38bdf8" : "transparent"
+      ),
+    };
+  }
+
+  function toggleHighlight(key, value) {
+    const same = state.highlight.key === key && state.highlight.value === value;
+    state.highlight = same ? { key: null, value: null } : { key, value };
+    updateFilterUI();
+    updateRankLists(getFilteredData());
+    refreshCharts();
+    showToast(
+      same ? "Destaque removido." : `Destaque: ${value}`,
+      "success"
+    );
+  }
+
+  function toggleSlicer(key, value, checked) {
+    const list = state.filters[key];
+    const idx = list.indexOf(value);
+    if (checked && idx < 0) list.push(value);
+    if (!checked && idx >= 0) list.splice(idx, 1);
+    renderAll();
+  }
+
+  function clearSlicer(key) {
+    state.filters[key] = [];
+    renderAll();
+  }
+
+  function selectAllSlicer(key, values) {
+    state.filters[key] = [...values];
+    renderAll();
   }
 
   function aggregate(rows, key) {
@@ -198,7 +280,9 @@
       ? cats
           .map(
             (item, i) => `
-      <button type="button" class="rank-item ${state.filters.categoria === item.label ? "active" : ""}" data-filter-key="categoria" data-filter-value="${escapeAttr(item.label)}">
+      <button type="button" class="rank-item ${
+        state.highlight.key === "categoria" && state.highlight.value === item.label ? "active" : ""
+      }" data-highlight-key="categoria" data-highlight-value="${escapeAttr(item.label)}">
         <span class="rank-pos">${i + 1}</span>
         <span class="rank-name">${escapeHtml(item.label)}</span>
         <span class="rank-value">${money.format(item.total)}</span>
@@ -212,7 +296,9 @@
       ? people
           .map(
             (item, i) => `
-      <button type="button" class="rank-item ${state.filters.nome === item.label ? "active" : ""}" data-filter-key="nome" data-filter-value="${escapeAttr(item.label)}">
+      <button type="button" class="rank-item ${
+        state.highlight.key === "nome" && state.highlight.value === item.label ? "active" : ""
+      }" data-highlight-key="nome" data-highlight-value="${escapeAttr(item.label)}">
         <span class="rank-pos">${i + 1}</span>
         <span class="rank-name">${escapeHtml(item.label)}</span>
         <span class="rank-value">${money.format(item.total)}</span>
@@ -221,9 +307,9 @@
           .join("")
       : `<p style="color:var(--text-muted);margin:0">Sem nomes no filtro atual.</p>`;
 
-    [...els.categoryRankList.querySelectorAll("[data-filter-key]"), ...els.peopleRankList.querySelectorAll("[data-filter-key]")].forEach((btn) => {
+    [...els.categoryRankList.querySelectorAll("[data-highlight-key]"), ...els.peopleRankList.querySelectorAll("[data-highlight-key]")].forEach((btn) => {
       btn.addEventListener("click", () => {
-        toggleFilter(btn.dataset.filterKey, btn.dataset.filterValue);
+        toggleHighlight(btn.dataset.highlightKey, btn.dataset.highlightValue);
       });
     });
   }
@@ -325,31 +411,115 @@
 
   function updateFilterUI() {
     const chips = [];
-    const { categoria, nome, produto } = state.filters;
+    const { categorias, nomes } = state.filters;
 
-    if (categoria) chips.push({ key: "categoria", label: `Categoria: ${categoria}` });
-    if (nome) chips.push({ key: "nome", label: `Nome: ${nome}` });
-    if (produto) chips.push({ key: "produto", label: `Produto: ${produto}` });
+    categorias.forEach((c) => chips.push({ kind: "slicer", key: "categorias", value: c, label: `Categoria: ${c}` }));
+    nomes.forEach((n) => chips.push({ kind: "slicer", key: "nomes", value: n, label: `Nome: ${n}` }));
+    if (hasHighlight()) {
+      chips.push({
+        kind: "highlight",
+        label: `Destaque: ${state.highlight.value}`,
+      });
+    }
 
     els.filterChips.innerHTML = chips
-      .map(
-        (c) => `
-      <span class="chip">
-        ${c.label}
-        <button type="button" data-clear="${c.key}" aria-label="Remover filtro">
+      .map((c) => {
+        if (c.kind === "highlight") {
+          return `
+      <span class="chip chip-highlight">
+        ${escapeHtml(c.label)}
+        <button type="button" data-clear-highlight="1" aria-label="Remover destaque">
           <i data-lucide="x"></i>
         </button>
-      </span>`
-      )
+      </span>`;
+        }
+        return `
+      <span class="chip">
+        ${escapeHtml(c.label)}
+        <button type="button" data-clear-slicer="${c.key}" data-clear-value="${escapeAttr(c.value)}" aria-label="Remover filtro">
+          <i data-lucide="x"></i>
+        </button>
+      </span>`;
+      })
       .join("");
 
     els.clearFilters.hidden = chips.length === 0;
     if (window.lucide) lucide.createIcons();
 
-    els.filterChips.querySelectorAll("[data-clear]").forEach((btn) => {
+    els.filterChips.querySelectorAll("[data-clear-slicer]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.filters[btn.dataset.clear] = null;
+        const key = btn.dataset.clearSlicer;
+        const value = btn.dataset.clearValue;
+        state.filters[key] = state.filters[key].filter((v) => v !== value);
         renderAll();
+      });
+    });
+
+    els.filterChips.querySelectorAll("[data-clear-highlight]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.highlight = { key: null, value: null };
+        updateFilterUI();
+        updateRankLists(getFilteredData());
+        refreshCharts();
+      });
+    });
+
+    renderSlicers();
+  }
+
+  function renderSlicers() {
+    if (!els.slicerCategoria || !els.slicerNome) return;
+
+    const cats = uniqueSorted("categoria");
+    const nomes = uniqueSorted("nome");
+    const q = state.slicerNomeQuery.trim().toLowerCase();
+    const nomesFiltered = q ? nomes.filter((n) => n.toLowerCase().includes(q)) : nomes;
+
+    if (els.slicerCategoriaCount) {
+      els.slicerCategoriaCount.textContent = state.filters.categorias.length
+        ? `${state.filters.categorias.length} de ${cats.length}`
+        : `Todas (${cats.length})`;
+    }
+    if (els.slicerNomeCount) {
+      els.slicerNomeCount.textContent = state.filters.nomes.length
+        ? `${state.filters.nomes.length} de ${nomes.length}`
+        : `Todos (${nomes.length})`;
+    }
+
+    els.slicerCategoria.innerHTML = cats
+      .map((c) => {
+        const checked = state.filters.categorias.includes(c);
+        return `
+      <label class="slicer-item ${checked ? "is-checked" : ""}">
+        <input type="checkbox" data-slicer="categorias" value="${escapeAttr(c)}" ${checked ? "checked" : ""} />
+        <span class="slicer-check"></span>
+        <span class="slicer-text">${escapeHtml(c)}</span>
+      </label>`;
+      })
+      .join("");
+
+    els.slicerNome.innerHTML = nomesFiltered.length
+      ? nomesFiltered
+          .map((n) => {
+            const checked = state.filters.nomes.includes(n);
+            return `
+      <label class="slicer-item ${checked ? "is-checked" : ""}">
+        <input type="checkbox" data-slicer="nomes" value="${escapeAttr(n)}" ${checked ? "checked" : ""} />
+        <span class="slicer-check"></span>
+        <span class="slicer-text">${escapeHtml(n)}</span>
+      </label>`;
+          })
+          .join("")
+      : `<p class="slicer-empty">Nenhum nome encontrado.</p>`;
+
+    els.slicerCategoria.querySelectorAll("input[data-slicer]").forEach((input) => {
+      input.addEventListener("change", () => {
+        toggleSlicer(input.dataset.slicer, input.value, input.checked);
+      });
+    });
+    els.slicerNome.querySelectorAll("input[data-slicer]").forEach((input) => {
+      input.addEventListener("change", () => {
+        toggleSlicer(input.dataset.slicer, input.value, input.checked);
       });
     });
   }
@@ -423,17 +593,6 @@
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
-  }
-
-  function toggleFilter(key, value) {
-    state.filters[key] = state.filters[key] === value ? null : value;
-    renderAll();
-    showToast(
-      state.filters[key]
-        ? `Filtro aplicado: ${key} = ${value}`
-        : `Filtro removido: ${key}`,
-      "success"
-    );
   }
 
   function formatShortMoney(v) {
@@ -549,7 +708,7 @@
     const data = aggregate(rows, "categoria");
     const labels = data.map((d) => d.label);
     const values = data.map((d) => d.total);
-    const active = state.filters.categoria;
+    const borders = bordersFor(labels, "categoria", rows);
 
     const ctx = document.getElementById("chartCategory");
     state.charts.category = new Chart(ctx, {
@@ -560,9 +719,9 @@
           {
             label: "Total",
             data: values,
-            backgroundColor: labels.map((l, i) =>
-              !active || active === l ? PALETTE[i % PALETTE.length] : "rgba(150,160,155,0.25)"
-            ),
+            backgroundColor: colorsFor(labels, "categoria", rows, (_l, i) => PALETTE[i % PALETTE.length]),
+            borderWidth: borders.borderWidth,
+            borderColor: borders.borderColor,
             borderRadius: 10,
             borderSkipped: false,
             maxBarThickness: 48,
@@ -592,7 +751,7 @@
         onClick: (_evt, elements) => {
           if (!elements.length) return;
           const label = labels[elements[0].index];
-          toggleFilter("categoria", label);
+          toggleHighlight("categoria", label);
         },
         onHover: (event, elements) => {
           event.native.target.style.cursor = elements.length ? "pointer" : "default";
@@ -605,7 +764,6 @@
     const data = aggregate(rows, "categoria");
     const labels = data.map((d) => d.label);
     const values = data.map((d) => d.total);
-    const active = state.filters.categoria;
 
     const ctx = document.getElementById("chartDonut");
     state.charts.donut = new Chart(ctx, {
@@ -615,9 +773,7 @@
         datasets: [
           {
             data: values,
-            backgroundColor: labels.map((l, i) =>
-              !active || active === l ? PALETTE[i % PALETTE.length] : "rgba(150,160,155,0.2)"
-            ),
+            backgroundColor: colorsFor(labels, "categoria", rows, (_l, i) => PALETTE[i % PALETTE.length]),
             borderWidth: 0,
             hoverOffset: 10,
           },
@@ -650,7 +806,7 @@
         },
         onClick: (_evt, elements) => {
           if (!elements.length) return;
-          toggleFilter("categoria", labels[elements[0].index]);
+          toggleHighlight("categoria", labels[elements[0].index]);
         },
         onHover: (event, elements) => {
           event.native.target.style.cursor = elements.length ? "pointer" : "default";
@@ -663,7 +819,7 @@
     const data = aggregate(rows, "nome").slice(0, 10).reverse();
     const labels = data.map((d) => d.label);
     const values = data.map((d) => d.total);
-    const active = state.filters.nome;
+    const borders = bordersFor(labels, "nome", rows);
 
     const ctx = document.getElementById("chartNames");
     state.charts.names = new Chart(ctx, {
@@ -674,9 +830,9 @@
           {
             label: "Total",
             data: values,
-            backgroundColor: labels.map((l) =>
-              !active || active === l ? "#1a9b63" : "rgba(150,160,155,0.25)"
-            ),
+            backgroundColor: colorsFor(labels, "nome", rows, () => "#1a9b63"),
+            borderWidth: borders.borderWidth,
+            borderColor: borders.borderColor,
             borderRadius: 8,
             borderSkipped: false,
             maxBarThickness: 22,
@@ -718,7 +874,7 @@
         },
         onClick: (_evt, elements) => {
           if (!elements.length) return;
-          toggleFilter("nome", labels[elements[0].index]);
+          toggleHighlight("nome", labels[elements[0].index]);
         },
         onHover: (event, elements) => {
           event.native.target.style.cursor = elements.length ? "pointer" : "default";
@@ -731,7 +887,7 @@
     const data = aggregate(rows, "produto").slice(0, 8);
     const labels = data.map((d) => d.label);
     const values = data.map((d) => d.total);
-    const active = state.filters.produto;
+    const borders = bordersFor(labels, "produto", rows);
 
     const ctx = document.getElementById("chartProduct");
     state.charts.product = new Chart(ctx, {
@@ -742,9 +898,9 @@
           {
             label: "Total",
             data: values,
-            backgroundColor: labels.map((l, i) =>
-              !active || active === l ? PALETTE[(i + 2) % PALETTE.length] : "rgba(150,160,155,0.25)"
-            ),
+            backgroundColor: colorsFor(labels, "produto", rows, (_l, i) => PALETTE[(i + 2) % PALETTE.length]),
+            borderWidth: borders.borderWidth,
+            borderColor: borders.borderColor,
             borderRadius: 10,
             borderSkipped: false,
             maxBarThickness: 42,
@@ -780,7 +936,7 @@
         },
         onClick: (_evt, elements) => {
           if (!elements.length) return;
-          toggleFilter("produto", labels[elements[0].index]);
+          toggleHighlight("produto", labels[elements[0].index]);
         },
         onHover: (event, elements) => {
           event.native.target.style.cursor = elements.length ? "pointer" : "default";
@@ -850,9 +1006,11 @@
     }
 
     state.raw = rows;
-    state.filters.categoria = null;
-    state.filters.nome = null;
-    state.filters.produto = null;
+    state.filters.categorias = [];
+    state.filters.nomes = [];
+    state.highlight = { key: null, value: null };
+    state.slicerNomeQuery = "";
+    if (els.slicerNomeSearch) els.slicerNomeSearch.value = "";
     renderAll();
     showToast(`${rows.length} registros carregados${sourceLabel ? ` de ${sourceLabel}` : ""}.`);
   }
@@ -900,11 +1058,34 @@
     });
 
     els.clearFilters.addEventListener("click", () => {
-      state.filters.categoria = null;
-      state.filters.nome = null;
-      state.filters.produto = null;
+      state.filters.categorias = [];
+      state.filters.nomes = [];
+      state.highlight = { key: null, value: null };
       renderAll();
-      showToast("Filtros limpos.");
+      showToast("Filtros e destaques limpos.");
+    });
+
+    if (els.slicerNomeSearch) {
+      let slicerTimer;
+      els.slicerNomeSearch.addEventListener("input", (e) => {
+        clearTimeout(slicerTimer);
+        slicerTimer = setTimeout(() => {
+          state.slicerNomeQuery = e.target.value;
+          renderSlicers();
+        }, 120);
+      });
+    }
+
+    document.querySelectorAll("[data-slicer-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.slicerKey;
+        const action = btn.dataset.slicerAction;
+        if (action === "clear") clearSlicer(key);
+        if (action === "all") {
+          const field = key === "categorias" ? "categoria" : "nome";
+          selectAllSlicer(key, uniqueSorted(field));
+        }
+      });
     });
 
     els.themeToggle.addEventListener("click", () => {
