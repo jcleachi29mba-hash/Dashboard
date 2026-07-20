@@ -935,7 +935,7 @@
 
   function init() {
     const saved = localStorage.getItem("datapulse-theme");
-    if (saved) document.documentElement.setAttribute("data-theme", saved);
+    document.documentElement.setAttribute("data-theme", saved || "dark");
     chartDefaults();
     bindEvents();
     switchSection("overview");
